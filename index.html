@@ -190,6 +190,7 @@ const tmo=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j({code:'tim
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const num=(v,d)=>Number.isFinite(+v)?+v:d;
 const okCol=c=>/^#[0-9a-fA-F]{6}$/.test(c)?c:'#1b1b1f';
+const APPV='2026.12.03-3';
 const DPR=Math.min(3,window.devicePixelRatio||1),MAXPX=6e6,CH=180000;
 
 const IC={back:'<path d="M15 5l-7 7 7 7"/>',undo:'<path d="M9 6L4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/>',redo:'<path d="M15 6l5 5-5 5"/><path d="M20 11H10a5 5 0 0 0 0 10h3"/>',
@@ -371,7 +372,7 @@ const BG=new Map(),IMG=new Map();
 let io=null,SEL=null,tio=null;const PT={id:null};
 const scroller=$('#scroll'),wrap=$('#pages'),live=$('#live');
 function openNb(id){const nb=nbById(id);if(!nb)return;ED.nb=nb;ED.undo=[];ED.redo=[];ED.zf=1;ED.cur=nb.pages[0].id;$('#lib').hidden=true;$('#ed').hidden=false;$('#ttl').textContent=nb.title;renderTools();updTouch();sizeLive();buildPages();scroller.scrollTop=0;scroller.scrollLeft=0;updUndo();setSt();updCur()}
-function closeNb(){finishEdit();clearSel();flushAll();if(io)io.disconnect();ED.pages.clear();wrap.textContent='';ED.pc.clear();ED.ld.clear();BG.clear();IMG.clear();for(const p of PDFD.values())p.then(killDoc,()=>{});PDFD.clear();toggleDrawer(false);ED.nb=null;$('#ed').hidden=true;$('#lib').hidden=false;renderLib()}
+function closeNb(){finishEdit();clearSel();flushAll();if(io)io.disconnect();ED.pages.clear();wrap.textContent='';ED.pc.clear();ED.ld.clear();BG.clear();IMG.clear();for(const p of PDFD.values())p.then(killDoc,()=>{});PDFD.clear();toggleDrawer(false);ED.nb=null;$('#ed').hidden=true;$('#lib').hidden=false;renderLib();if(NEWV)setTimeout(()=>location.reload(),400)}
 function buildPages(){if(io)io.disconnect();ED.pages.clear();wrap.textContent='';io=new IntersectionObserver(onVis,{root:scroller,rootMargin:'30% 0px'});
  ED.nb.pages.forEach((pm,i)=>{const el=document.createElement('div');el.className='page';el.dataset.id=pm.id;el.innerHTML='<img class="paper" alt="" draggable="false"><img class="bgi" alt="" draggable="false" hidden><canvas class="ink"></canvas><div class="layer"></div><span class="pgno">'+(i+1)+'</span>';const P={pm,el,paper:el.children[0],bgi:el.children[1],ink:el.children[2],layer:el.children[3],vis:false,sc:1,rz:0,selEl:null};ED.pages.set(pm.id,P);wrap.append(el);io.observe(el)});
  const a=document.createElement('button');a.className='addpg';a.innerHTML=ic('plus')+'Add page';a.onclick=()=>addPage(ED.nb.pages[ED.nb.pages.length-1].id);wrap.append(a);layout();if(ED.drawer)buildThumbs()}
@@ -734,7 +735,7 @@ $('#bMore').onclick=e=>{const n=curIdx()+1;menu(e.currentTarget,[
  {icon:'clip',label:'Paste screenshot',run:pasteDlg},{icon:'img',label:'Insert photo or image…',run:pickImage},{icon:'pdf',label:'Insert PDF pages…',run:()=>pickFile('application/pdf,.pdf',f=>importPdf(f,ED.nb))},'-',
  {icon:'dl',label:'Export notebook as PDF',run:()=>exportPdf(ED.nb)},{icon:'dl',label:`Export page ${n} as PNG`,run:exportPng},{icon:'dl',label:'Back up notebook (.json)',run:()=>backup([ED.nb])},'-',
  {icon:'zin',label:'Zoom in',run:()=>zoomC(1.25)},{icon:'zout',label:'Zoom out',run:()=>zoomC(.8)},{icon:'fit',label:'Fit page width',run:()=>zoomC(1/ED.zf)},
- {icon:'hand',label:'Draw with finger',check:T.finger,run:()=>setInput(!T.finger)}])};
+ {icon:'hand',label:'Draw with finger',check:T.finger,run:()=>setInput(!T.finger)},'-',{icon:'',label:'WiskyNotes version '+APPV,run:()=>{}}])};
 document.addEventListener('keydown',e=>{if(!ED.nb||$('.scrim'))return;if(ED.edit){if(e.key==='Escape')ED.edit.el.blur();return}if(e.target.closest&&e.target.closest('input,[contenteditable=true]'))return;const k=e.key.toLowerCase(),mod=e.metaKey||e.ctrlKey;
  if(mod&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}if(mod&&k==='y'){e.preventDefault();redo();return}if(mod&&(k==='c'||k==='x')&&SEL){e.preventDefault();copySel();if(k==='x')selDelete();return}if(mod)return;
  if((k==='backspace'||k==='delete')&&SEL){e.preventDefault();selDelete();return}if(k==='escape'){clearSel();return}
@@ -748,8 +749,13 @@ async function boot(){$$('[data-ic]').forEach(e=>e.insertAdjacentHTML('afterbegi
  try{Store.idb=await idbOpen();Store.mode='idb'}catch{Store.mode='mem'}
  try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch{}
  await loadLib();
- if('serviceWorker' in navigator){try{const had=!!navigator.serviceWorker.controller;await navigator.serviceWorker.register('sw.js');navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)updBanner()})}catch{}}}
-function updBanner(){const n=$('#note');n.hidden=false;n.innerHTML='A new version of WiskyNotes is ready. <button class="btn pri" id="reload">Update now</button>';$('#reload').onclick=()=>{flushAll();setTimeout(()=>location.reload(),300)};if(ED.nb)toast('A new version is ready. Go back to your notebooks to update.')}
+ if('serviceWorker' in navigator){try{const had=!!navigator.serviceWorker.controller,reg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)newVersion()});
+  const check=()=>{if(navigator.onLine)reg.update().catch(()=>{})};check();
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});setInterval(check,30*60*1000)}catch{}}}
+let NEWV=false;
+function newVersion(){NEWV=true;if(!ED.nb&&!$('.scrim')){location.reload();return}updBanner()}
+function updBanner(){const n=$('#note');n.hidden=false;n.innerHTML='A new version of WiskyNotes is ready. <button class="btn pri" id="reload">Update now</button>';$('#reload').onclick=()=>{flushAll();setTimeout(()=>location.reload(),300)};if(ED.nb)toast('A new version is ready. It installs when you go back to your notebooks.')}
 function renderNote(){const note=$('#note');if(Store.mode!=='idb'){note.hidden=false;note.textContent='Storage isn’t available here, so changes won’t be kept. Back up before you leave.';return}let last=0;try{last=+localStorage.getItem('wisky-lastbackup')||0}catch{}const days=last?Math.floor((Date.now()-last)/864e5):null;
  if(IDX.nbs.length&&(days===null||days>=7)){note.hidden=false;note.innerHTML=`${days===null?'You haven’t backed up yet.':'Last backup was '+days+' days ago.'} Your notes live only on this iPad, so keep a copy in Files or OneDrive. <button class="btn" id="bkNow">Back up now</button>`;$('#bkNow').onclick=()=>backup(IDX.nbs)}else note.hidden=true}
 boot();
